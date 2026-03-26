@@ -52,37 +52,44 @@ def negative_peaks_decay(t, A, t0, tau, V):
 
 def fit_peaks(function, yindex, xdata, ydata):
 
-    fitted_offset = np.ones(np.shape(yindex))
-    error_fitted_offset = np.ones(np.shape(yindex))
-    fitted_decay_time = np.ones(np.shape(yindex))
-    error_fitted_decay_time = np.ones(np.shape(yindex))
-
+    fitted_offset = []
+    error_fitted_offset = []
+    fitted_decay_time = []
+    error_fitted_decay_time = []
+    valid_peaks = []
 
     for i, peak in enumerate(yindex):
 
         # DATA TO BE FITTED
-
         tdata = xdata[peak:(peak + 500)]
         sdata = ydata[peak:(peak + 500)]
 
-        # ESTIMATE PARAMENTER OF INTEREST
-        # AMPLITUDE - DECAY TIME - OFFSET
-
+        # ESTIMATE PARAMETER OF INTEREST
         p0 = [sdata[0]-sdata[-1], 0.05, sdata[-1]]
 
-        # FIND BEST FIT PARAMETERS
+        try:
+            # FIT
+            parameters, covariance = curve_fit(
+                lambda t, A, tau, V: function(t, A, tdata[0], tau, V),
+                tdata, sdata, p0, maxfev=2000
+            )
 
-        parameters, covariance = curve_fit(lambda t, A, tau, V: function(t, A, tdata[0], tau, V), tdata, sdata, p0)
-        fitted_amplitude, fitted_decay_time[i], fitted_offset[i] = parameters
-        errors = np.sqrt(np.diag(covariance))
-        error_fitted_decay_time[i] = errors[1]
-        error_fitted_offset[i] = 3*errors[2]
 
-        # PLOT BEST FIT EXPONENTIALS
+            fitted_amplitude, tau_val, offset_val = parameters
+            errors = np.sqrt(np.diag(covariance))
 
-        #plt.plot(tdata, function(tdata, fitted_amplitude, tdata[0], fitted_decay_time[i], fitted_offset[i]))
+            fitted_decay_time.append(tau_val)
+            fitted_offset.append(offset_val)
+            error_fitted_decay_time.append(errors[1])
+            error_fitted_offset.append(3*errors[2])
+            valid_peaks.append(peak)
 
-    return fitted_offset, error_fitted_offset
+        except (RuntimeError, ValueError) as e:
+
+            print(f"DEBUG: Fit failed at index {peak}. ErrorR: {e}")
+            continue
+
+    return fitted_offset, error_fitted_offset, valid_peaks
 
 def get_points(xdata, ydatamin, ydatamax, yerrmin, yerrmax, indexmin, indexmax):
 
@@ -94,11 +101,13 @@ def get_points(xdata, ydatamin, ydatamax, yerrmin, yerrmax, indexmin, indexmax):
     yconc = np.concatenate((ydatamax, ydatamin))
     yconc_err = np.concatenate((yerrmax, yerrmin))
 
+    # checks
+    print(len(xconc), len(yconc))
+
     # SORT DATA BY INDEX
 
     ind = np.argsort(xconc, axis = None)
     x_out = xconc[ind]
-    #print(x_out)
     y_out = yconc[ind]
     yerr_out = yconc_err[ind]
 
@@ -109,8 +118,8 @@ def spikes_cleaner(time, signal):
 
     # DETECT MAXIMUM AND MINIMUM
 
-    peaks_max, properties_max = find_peaks(signal + 10., height=0)
-    peaks_min, properties_min = find_peaks(-signal + 10., height=0)
+    peaks_max, properties_max = find_peaks(signal + 20., height=0)
+    peaks_min, properties_min = find_peaks(-signal + 20., height=0)
 
     # SAVING MAXIMUM - MINIMUM HEIGHTS
 
@@ -127,46 +136,48 @@ def spikes_cleaner(time, signal):
 
     peaks_min = clean_up(peaks_min, heights_min)
 
-    #plt.plot(time,signal)
-    #plt.plot(time,S)
-    #plt.plot(time[peaks_max],signal[peaks_max],"kx")
-    #plt.plot(time[peaks_min],signal[peaks_min],"ro")
+    # plt.plot(time,signal)
+    # #plt.plot(time,S)
+    # plt.plot(time[peaks_max],signal[peaks_max],"kx")
+    # plt.plot(time[peaks_min],signal[peaks_min],"ro")
 
     # FIT POSITIVE PEAKS
 
-    fitted_offset, error_fitted_offset = fit_peaks(positive_peaks_decay, peaks_max, time, signal)
+    fitted_offset, error_fitted_offset, valid_peaks = fit_peaks(positive_peaks_decay, peaks_max, time, signal)
 
     # FIT NEGATIVE PEAKS
 
-    fitted_offset_min, error_fitted_offset_min = fit_peaks(negative_peaks_decay, peaks_min, time, signal)
+    fitted_offset_min, error_fitted_offset_min, valid_peaks_min = fit_peaks(negative_peaks_decay, peaks_min, time, signal)
 
-    #plt.errorbar(time[peaks_max]+0.2, fitted_offset, yerr=error_fitted_offset, fmt='ko')
-    #plt.errorbar(time[peaks_min]+0.2, fitted_offset_min, yerr=error_fitted_offset_min, fmt='ko')
-    #plt.ylim(0, 8.5e-3)
+    # plt.errorbar(time[valid_peaks]+0.2, fitted_offset, yerr=error_fitted_offset, fmt='ko')
+    # plt.errorbar(time[valid_peaks_min]+0.2, fitted_offset_min, yerr=error_fitted_offset_min, fmt='ko')
+    # #plt.ylim(0, 8.5e-3)
 
     # EXTRACT POINTS OF INTEREST
 
     x, y, dy = get_points(
                           time, fitted_offset_min, fitted_offset, error_fitted_offset_min,
-                          error_fitted_offset, peaks_min, peaks_max
+                          error_fitted_offset, valid_peaks, valid_peaks_min
                          )
 
     return x, y, dy
 
 
-#%%
-#path = '/home/alessandro/Documenti/Marseille/17_12_2025/files/raw_data/'
-#save_data = '/home/alessandro/Documenti/Marseille/17_12_2025/files/output/filtered_files/'
-#filename = '17_12_2025_002.txt'
+# # #%%
+# path = '/home/alessandro/Documenti/Marseille/lock-in/'
+# #save_data = '/home/alessandro/Documenti/Marseille/17_12_2025/files/output/filtered_files/'
+# filename = 'mrfea_000.txt'
+#
+# data = np.loadtxt(path + filename, comments='%', delimiter = ';', unpack = True)
+#
+# # UNPACKING
+#
+# time, signal = data
+#
+# x, y, dy = spikes_cleaner(time, signal)
+#
+# plt.show()
 
-#data = np.loadtxt(path + filename, comments='%', delimiter = ';', unpack = True)
 
-# UNPACKING
 
-#time, signal = data
-
-#x, y, dy = peak_cleaner(time, signal)
-
-#plt.legend()
-#plt.show()
 

@@ -194,7 +194,7 @@ def main():
 
 def test_main():
 
-    filename = '/home/alessandro/Documenti/Marseille/16_12_2025/set-1/16_12_2025_000.txt'
+    filename = '/home/alessandro/Documenti/Marseille/lock-in/mrfea_000.txt'
     # LOAD DATA
     xraw, yraw = load_data(filename)
 
@@ -202,9 +202,13 @@ def test_main():
 
     xfiltered, yfiltered, dyfiltered = spikes_cleaner(xraw, yraw)
 
+    print(len(xfiltered), len(yfiltered))
+
     # CLEAN UP FURTHER
 
     xclean, yclean, dyclean = clean(xfiltered, yfiltered, dyfiltered)
+
+    print(len(xclean), len(yclean))
 
     gain = 5e5 # uammeter gain
     correction = np.pi*1e9/(gain*0.95*np.sqrt(2)) # - output measured in nA - inclueded uammeter attenuation
@@ -247,13 +251,14 @@ def test_main():
     # PLOT
     ax.errorbar(xfiltered, yfiltered, dyfiltered, ls = '', marker = '.')
     ax.legend()
+    plt.show()
 
     # SAVE DATA TO TXT
-    outputfile = '/home/alessandro/Documenti/Marseille/16_12_2025/set-1/output-2025-12-16-000.txt'
-    save_results_to_file(outputfile, xclean, ni_signal)
+    #outputfile = '/home/alessandro/Documenti/Marseille/16_12_2025/set-1/output-2025-12-16-000.txt'
+    #save_results_to_file(outputfile, xclean, ni_signal)
 
 
 
     return 0
 
-main()
+test_main()
